@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Rodokmeň</title>
+<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:18px/1.6 "Segoe UI",Roboto,Arial,sans-serif;background:light-dark(#fff,#1d1f21);color:light-dark(#22272b,#eceeef)}p{max-width:34ch;padding:24px;text-align:center}</style>
+</head>
+<body><p id="s" role="status">Načítavam rodokmeň…</p>
+<script>
+(async()=>{
+const say=t=>document.getElementById('s').textContent=t;
+const b64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const mem=v=>{try{return v?localStorage.setItem('rk',v):localStorage.getItem('rk')}catch{}};
+const m=location.hash.match(/^#k=([\w-]{22})(?:&(.*))?$/),k=m?m[1]:mem();
+if(!k)return say('Rodokmeň sa otvára iba cez celý odkaz, ktorý ste dostali od rodiny.');
+if(!crypto.subtle||!self.DecompressionStream)return say('Tento prehliadač je príliš starý. Skúste novší Chrome, Edge, Firefox alebo Safari.');
+let key,html;
+try{
+  const r=await fetch('strom.bin',{cache:'no-cache'});if(!r.ok)throw 0;
+  const d=new Uint8Array(await r.arrayBuffer());
+  try{
+    key=await crypto.subtle.importKey('raw',b64(k),'AES-GCM',false,['encrypt','decrypt']);
+    const z=await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},key,d.slice(12));
+    html=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  }catch{try{localStorage.removeItem('rk')}catch{}return say('Odkaz nie je celý alebo už neplatí. Otvorte ho znova presne tak, ako ste ho dostali.')}
+}catch{return say('Rodokmeň sa nepodarilo načítať. Skontrolujte pripojenie a obnovte stránku.')}
+mem(k);
+self.KP='k='+k+'&';
+if(!m)history.replaceState(null,'','#'+KP+location.hash.slice(1));
+/* návrh úpravy: zašifrovaný odíde do súkromného zoznamu, stránku ani strom nemení */
+self.NAVRH=async o=>{
+  const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(o))));
+  let s='';for(const x of [iv,c])for(const y of x)s+=String.fromCharCode(y);
+  s=btoa(s);
+  const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('navrhy:'+k)));
+  const t='r'+[...h].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,40);
+  const id=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join(''),n=Math.ceil(s.length/3000);
+  for(let i=0;i<n;i++){const r=await fetch('https://ntfy.sh/'+t,{method:'POST',body:[id,i,n,s.slice(i*3000,i*3000+3000)].join('.')});if(!r.ok)throw Error(r.status)}
+};
+document.open();document.write(html);document.close();
+})();
+</script>
+</body>
+</html>
